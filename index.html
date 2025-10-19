@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eCourts Cause List Scraper</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .loading {
+            display: none;
+        }
+        .court-info {
+            background: #f8f9fa;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .btn-download {
+            background: #28a745;
+            color: white;
+        }
+        .status-message {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-12">
+                <h1 class="text-center mb-4">
+                    <i class="fas fa-gavel me-2"></i>eCourts Cause List Scraper
+                </h1>
+            </div>
+        </div>
+
+        <!-- Court Selection Form -->
+        <div class="row mb-4">
+            <div class="col-md-8 mx-auto">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-court-house me-2"></i>Court Selection</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="courtForm">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">State</label>
+                                    <select class="form-select" id="stateSelect" required>
+                                        <option value="">Loading states...</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">District</label>
+                                    <select class="form-select" id="districtSelect" disabled required>
+                                        <option value="">Select state first</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Court Complex</label>
+                                    <select class="form-select" id="complexSelect" disabled required>
+                                        <option value="">Select district first</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Court (Optional)</label>
+                                    <select class="form-select" id="courtSelect" disabled>
+                                        <option value="">All Courts in Complex</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Date</label>
+                                    <input type="date" class="form-control" id="dateInput" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">&nbsp;</label>
+                                    <div class="d-grid gap-2">
+                                        <button type="submit" class="btn btn-success btn-lg">
+                                            <i class="fas fa-download me-2"></i>Download Cause List
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Case Check Form -->
+        <div class="row mb-4">
+            <div class="col-md-8 mx-auto">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-search me-2"></i>Case Listing Check</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="caseForm">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">CNR Number (Optional)</label>
+                                    <input type="text" class="form-control" id="cnrInput" placeholder="Enter CNR">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Case Type</label>
+                                    <input type="text" class="form-control" id="caseTypeInput" placeholder="Type">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Case Number</label>
+                                    <input type="number" class="form-control" id="caseNumberInput" placeholder="Number">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Year</label>
+                                    <input type="number" class="form-control" id="caseYearInput" placeholder="Year">
+                                </div>
+                                <div class="col-12">
+                                    <div class="d-grid">
+                                        <button type="submit" class="btn btn-info">
+                                            <i class="fas fa-search me-2"></i>Check Case Listing
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status Messages -->
+        <div id="statusMessages"></div>
+
+        <!-- Loading Spinner -->
+        <div class="row">
+            <div class="col-12 text-center">
+                <div class="loading" id="loadingSpinner">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Processing your request...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Initialize date to today
+        document.getElementById('dateInput').valueAsDate = new Date();
+
+        // Load states on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            loadStates();
+        });
+
+        async function loadStates() {
+            try {
+                const response = await fetch('/get_states');
+                const data = await response.json();
+                
+                const stateSelect = document.getElementById('stateSelect');
+                stateSelect.innerHTML = '<option value="">Select State</option>';
+                
+                if (data.success) {
+                    data.states.forEach(state => {
+                        const option = document.createElement('option');
+                        option.value = state.code;
+                        option.textContent = state.name;
+                        stateSelect.appendChild(option);
+                    });
+                } else {
+                    showError('Failed to load states: ' + data.error);
+                }
+            } catch (error) {
+                showError('Error loading states: ' + error.message);
+            }
+        }
+
+        // State change event
+        document.getElementById('stateSelect').addEventListener('change', function() {
+            const stateCode = this.value;
+            if (stateCode) {
+                loadDistricts(stateCode);
+            } else {
+                resetSelect('districtSelect', 'Select state first', true);
+                resetSelect('complexSelect', 'Select district first', true);
+                resetSelect('courtSelect', 'Select complex first', true);
+            }
+        });
+
+        async function loadDistricts(stateCode) {
+            try {
+                resetSelect('districtSelect', 'Loading districts...', true);
+                resetSelect('complexSelect', 'Select district first', true);
+                resetSelect('courtSelect', 'Select complex first', true);
+
+                const response = await fetch('/get_districts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ state_code: stateCode })
+                });
+
+                const data = await response.json();
+                const districtSelect = document.getElementById('districtSelect');
+                
+                if (data.success) {
+                    districtSelect.innerHTML = '<option value="">Select District</option>';
+                    data.districts.forEach(district => {
+                        const option = document.createElement('option');
+                        option.value = district.code;
+                        option.textContent = district.name;
+                        districtSelect.appendChild(option);
+                    });
+                    districtSelect.disabled = false;
+                } else {
+                    showError('Failed to load districts: ' + data.error);
+                    resetSelect('districtSelect', 'Failed to load', true);
+                }
+            } catch (error) {
+                showError('Error loading districts: ' + error.message);
+            }
+        }
+
+        // District change event
+        document.getElementById('districtSelect').addEventListener('change', function() {
+            const stateCode = document.getElementById('stateSelect').value;
+            const districtCode = this.value;
+            
+            if (stateCode && districtCode) {
+                loadCourtComplexes(stateCode, districtCode);
+            } else {
+                resetSelect('complexSelect', 'Select district first', true);
+                resetSelect('courtSelect', 'Select complex first', true);
+            }
+        });
+
+        async function loadCourtComplexes(stateCode, districtCode) {
+            try {
+                resetSelect('complexSelect', 'Loading court complexes...', true);
+                resetSelect('courtSelect', 'Select complex first', true);
+
+                const response = await fetch('/get_court_complexes', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        state_code: stateCode, 
+                        district_code: districtCode 
+                    })
+                });
+
+                const data = await response.json();
+                const complexSelect = document.getElementById('complexSelect');
+                
+                if (data.success) {
+                    complexSelect.innerHTML = '<option value="">Select Court Complex</option>';
+                    data.court_complexes.forEach(complex => {
+                        const option = document.createElement('option');
+                        option.value = complex.code;
+                        option.textContent = complex.name;
+                        complexSelect.appendChild(option);
+                    });
+                    complexSelect.disabled = false;
+                } else {
+                    showError('Failed to load court complexes: ' + data.error);
+                    resetSelect('complexSelect', 'Failed to load', true);
+                }
+            } catch (error) {
+                showError('Error loading court complexes: ' + error.message);
+            }
+        }
+
+        // Court complex change event
+        document.getElementById('complexSelect').addEventListener('change', function() {
+            const stateCode = document.getElementById('stateSelect').value;
+            const districtCode = document.getElementById('districtSelect').value;
+            const complexCode = this.value;
+            
+            if (stateCode && districtCode && complexCode) {
+                loadCourts(stateCode, districtCode, complexCode);
+            } else {
+                resetSelect('courtSelect', 'Select complex first', true);
+            }
+        });
+
+        async function loadCourts(stateCode, districtCode, complexCode) {
+            try {
+                resetSelect('courtSelect', 'Loading courts...', true);
+
+                const response = await fetch('/get_courts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        state_code: stateCode, 
+                        district_code: districtCode,
+                        court_complex_code: complexCode
+                    })
+                });
+
+                const data = await response.json();
+                const courtSelect = document.getElementById('courtSelect');
+                
+                if (data.success) {
+                    courtSelect.innerHTML = '<option value="">All Courts in Complex</option>';
+                    data.courts.forEach(court => {
+                        const option = document.createElement('option');
+                        option.value = court.code;
+                        option.textContent = court.name;
+                        courtSelect.appendChild(option);
+                    });
+                    courtSelect.disabled = false;
+                } else {
+                    showError('Failed to load courts: ' + data.error);
+                    resetSelect('courtSelect', 'Failed to load', true);
+                }
+            } catch (error) {
+                showError('Error loading courts: ' + error.message);
+            }
+        }
+
+        // Download cause list form submission
+        document.getElementById('courtForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const stateCode = document.getElementById('stateSelect').value;
+            const districtCode = document.getElementById('districtSelect').value;
+            const complexCode = document.getElementById('complexSelect').value;
+            const courtCode = document.getElementById('courtSelect').value;
+            const date = document.getElementById('dateInput').value;
+            
+            if (!stateCode || !districtCode || !complexCode || !date) {
+                showError('Please fill all required fields');
+                return;
+            }
+
+            showLoading(true);
+            
+            try {
+                const response = await fetch('/download_cause_list', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        state_code: stateCode,
+                        district_code: districtCode,
+                        court_complex_code: complexCode,
+                        court_code: courtCode,
+                        date: date,
+                        download_all: !courtCode // Download all if no specific court selected
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    showSuccess('Cause list downloaded successfully!');
+                    // Automatically download the file
+                    window.location.href = '/download_file/' + data.file_path;
+                } else {
+                    showError('Failed to download cause list: ' + data.error);
+                }
+            } catch (error) {
+                showError('Error downloading cause list: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+
+        // Case check form submission
+        document.getElementById('caseForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const cnr = document.getElementById('cnrInput').value;
+            const caseType = document.getElementById('caseTypeInput').value;
+            const caseNumber = document.getElementById('caseNumberInput').value;
+            const caseYear = document.getElementById('caseYearInput').value;
+            
+            if (!cnr && (!caseType || !caseNumber || !caseYear)) {
+                showError('Please provide either CNR or Case Type, Number, and Year');
+                return;
+            }
+
+            showLoading(true);
+            
+            try {
+                const response = await fetch('/check_case', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        cnr: cnr,
+                        case_type: caseType,
+                        case_number: caseNumber,
+                        case_year: caseYear
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    if (data.listed) {
+                        showSuccess(`Case is listed! ${JSON.stringify(data.details)}`);
+                    } else {
+                        showInfo('Case is not listed today or tomorrow');
+                    }
+                } else {
+                    showError('Failed to check case: ' + data.error);
+                }
+            } catch (error) {
+                showError('Error checking case: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+
+        // Utility functions
+        function resetSelect(selectId, placeholder, disabled) {
+            const select = document.getElementById(selectId);
+            select.innerHTML = `<option value="">${placeholder}</option>`;
+            select.disabled = disabled;
+        }
+
+        function showLoading(show) {
+            document.getElementById('loadingSpinner').style.display = show ? 'block' : 'none';
+        }
+
+        function showMessage(message, type) {
+            const statusDiv = document.getElementById('statusMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `status-message ${type}`;
+            messageDiv.textContent = message;
+            statusDiv.appendChild(messageDiv);
+            
+            // Auto remove after 5 seconds
+            setTimeout(() => {
+                messageDiv.remove();
+            }, 5000);
+        }
+
+        function showSuccess(message) {
+            showMessage(message, 'success');
+        }
+
+        function showError(message) {
+            showMessage(message, 'error');
+        }
+
+        function showInfo(message) {
+            showMessage(message, 'success'); // Using success style for info for now
+        }
+    </script>
+</body>
+</html>
